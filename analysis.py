@@ -13,14 +13,12 @@ warnings.filterwarnings("ignore", message="SC: pilot")
 ROOT = Path(__file__).parent
 COLORS = dict(zip(METHODS, ['#e34948', '#6250d6', '#008300', '#1baf7a', '#eda100', '#2a78d6', '#eb6834', '#123c75']))
 
-def fit(Y, unit, pre, hp, end=None):
-    return fit_counterfactuals(Y, pre, unit, None if end is None else end - pre, log=False, ftol=1e-12, **hp)
-
-def att(Y, unit, pre, hp, end=None):
+def att(Y, unit, pre, hp, end=None): 
     """{method: (ATT, pre RMSE, post RMSE)}; RMSE of the gap, called RMSPE in Abadie et al. (2010)."""
-    t, yp, cfs, _ = fit(Y, unit, pre, hp, end)
-    g = {m: yp - cfs[m] for m in METHODS}
-    return {m: (g[m][t > pre].mean(), np.sqrt((g[m][t <= pre] ** 2).mean()), np.sqrt((g[m][t > pre] ** 2).mean())) for m in METHODS}
+    Y = Y.loc[:, :end] 
+    t, yp, cfs = Y.columns, Y.loc[unit].to_numpy(), fit_counterfactuals(Y, pre, unit, log=False, ftol=1e-12, **hp)[0] 
+    g = {m: yp - cfs[m] for m in METHODS} 
+    return {m: (g[m][t > pre].mean(), np.sqrt((g[m][t <= pre] ** 2).mean()), np.sqrt((g[m][t > pre] ** 2).mean())) for m in METHODS} 
 
 def tune(Y, fake_pre, end):
     """Penalties and Ridge-λ half-life with the lowest squared ATT over all units, fake start after fake_pre, data up to end."""
@@ -80,7 +78,7 @@ def analyse(Y, hp, treated, pre, intime_pre, log=False):
 
 
 def plot(Y, hp, res, path, treated, pre, unit, ref):
-    t, yp, cfs, _ = fit(Y, treated, pre, hp)
+    t, yp, cfs = Y.columns, Y.loc[treated].to_numpy(), fit_counterfactuals(Y, pre, treated, log=False, ftol=1e-12, **hp)[0]
     fig, ax = plt.subplots(1, 3, figsize=(17, 5.2), gridspec_kw=dict(width_ratios=[1.2, 1.2, 1]))
     ax[0].plot(t, yp, "k", lw=2.5, label=f"{treated} (actual)")
     for m in METHODS:
