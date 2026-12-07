@@ -19,7 +19,7 @@ Inference, the same for every method:
 - Conventional SE where a method has one: ITS (Newey-West, 3 lags) and DiD (TWFE, SE clustered by state).
 Pre-trend fit: California's pre-period RMSPE, and an in-time placebo with a fake start in 1981 (data up to 1988 only).
 
-Run: python Prop99.py  -> prints the table, writes prop99_results.csv and figures/prop99.png
+Run: python prop99.py  -> prints the table, writes prop99_results.csv and figures/prop99.png
 """
 import warnings
 import numpy as np
@@ -67,7 +67,7 @@ def fit_weights(X, target, intercept=True, l2=0.0):
                    constraints={"type": "eq", "fun": lambda z: z[:n].sum() - 1,
                                 "jac": lambda z: np.r_[np.ones(n), np.zeros(k)]},
                    method="SLSQP", options={"maxiter": 1000, "ftol": 1e-12})
-    if not res.success:
+    if not res.success and res.status != 8:           # 8: no descent direction, at the optimum within tolerance
         raise RuntimeError(res.message)
     return res.x[:n]
 
@@ -168,26 +168,26 @@ def tune(Y, fake_pre=1982, end=PRE):
 
 
 # ---------------------------------------------------------------- inference
-def conventional_se(Y):
-    """ITS: Newey-West SE of the jump (3 lags). DiD: TWFE with SE clustered by state."""
-    yp, t = Y.loc[TREATED].to_numpy(), Y.columns.to_numpy(float)
-    X = sm.add_constant(np.column_stack([t, (t > PRE).astype(float)]))
+def conventional_se(Y, treated=TREATED, pre=PRE):
+    """ITS: Newey-West SE of the jump (3 lags). DiD: TWFE with SE clustered by unit."""
+    yp, t = Y.loc[treated].to_numpy(), Y.columns.to_numpy(float)
+    X = sm.add_constant(np.column_stack([t, (t > pre).astype(float)]))
     its = sm.OLS(yp, X).fit(cov_type="HAC", cov_kwds={"maxlags": 3})
-    long = Y.stack().rename("y").reset_index()
-    long["D"] = ((long.State == TREATED) & (long.Year > PRE)).astype(float)
-    Xd = pd.get_dummies(long[["State", "Year"]].astype(str), drop_first=True).astype(float)
+    long = Y.stack().reset_index().set_axis(["unit", "time", "y"], axis=1)
+    long["D"] = ((long.unit == treated) & (long.time > pre)).astype(float)
+    Xd = pd.get_dummies(long[["unit", "time"]].astype(str), drop_first=True).astype(float)
     Xd = sm.add_constant(pd.concat([long[["D"]], Xd], axis=1))
-    did = sm.OLS(long.y, Xd).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(long.State)[0]})
+    did = sm.OLS(long.y, Xd).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(long.unit)[0]})
     return {"ITS": its.bse[2], "DiD": did.bse["D"]}
 
 
-def analyse(Y, hp, log=False):
-    """California's ATT, placebo distribution and diagnostics for one scale."""
+def analyse(Y, hp, log=False, treated=TREATED, pre=PRE, intime_pre=1980):
+    """Treated unit's ATT, placebo distribution and diagnostics for one scale."""
     Yw = np.log(Y) if log else Y
-    ca = att(Yw, TREATED, PRE, hp)
-    plac = {u: att(Yw.drop(index=TREATED), u, PRE, hp) for u in Y.index if u != TREATED}   # 38 placebos
-    allu = {**plac, TREATED: ca}
-    intime = att(Yw, TREATED, 1980, hp, end=PRE)                     # fake start 1981, data up to 1988
+    ca = att(Yw, treated, pre, hp)
+    plac = {u: att(Yw.drop(index=treated), u, pre, hp) for u in Y.index if u != treated}   # every control as placebo
+    allu = {**plac, treated: ca}
+    intime = att(Yw, treated, intime_pre, hp, end=pre)               # fake start after intime_pre, data up to pre
     rows = []
     for m in METHODS:
         est = ca[m][0]
@@ -198,55 +198,59 @@ def analyse(Y, hp, log=False):
         rows.append(dict(method=m, att=conv(est), se_placebo=(100 * se if log else se),
                          ci_lo=conv(est - 1.96 * se), ci_hi=conv(est + 1.96 * se),
                          p_perm=np.mean([abs(allu[u][m][0]) >= abs(est) for u in allu]),
-                         p_rmspe=np.mean([ratio[u] >= ratio[TREATED] for u in allu]),
+                         p_rmspe=np.mean([ratio[u] >= ratio[treated] for u in allu]),
                          pre_rmspe=(100 * ca[m][1] if log else ca[m][1]),
                          intime=conv(intime[m][0]), placebo_bias=(100 * pe.mean() if log else pe.mean())))
     return pd.DataFrame(rows).set_index("method")
 
 
 # ---------------------------------------------------------------- figure
-def plot(Y, hp, res, path="figures/prop99.png"):
-    t, yp, cfs, _ = fit_counterfactuals(Y, TREATED, PRE, hp)
+def plot(Y, hp, res, path, treated, pre, label, unit, lit):
+    t, yp, cfs, _ = fit_counterfactuals(Y, treated, pre, hp)
     fig, ax = plt.subplots(1, 3, figsize=(17, 5.2), gridspec_kw=dict(width_ratios=[1.2, 1.2, 1]))
-    ax[0].plot(t, yp, "k", lw=2.5, label="California (actual)")
+    ax[0].plot(t, yp, "k", lw=2.5, label=f"{label} (actual)")
     for m in METHODS:
         ax[0].plot(t, cfs[m], color=COLORS[m], lw=1.3, label=m)
         ax[1].plot(t, yp - cfs[m], color=COLORS[m], lw=1.3, label=m)
     for a in ax[:2]:
-        a.axvline(PRE + 0.5, color="grey", ls="--", lw=1)
+        a.axvline(pre + 0.5, color="grey", ls="--", lw=1)
         a.grid(alpha=.3)
-    ax[0].set(title="California vs counterfactuals", ylabel="Packs per capita")
+    ax[0].set(title=f"{label} vs counterfactuals", ylabel=unit)
     ax[1].axhline(0, color="k", lw=.8)
-    ax[1].set(title="Gap: actual − counterfactual", ylabel="Packs per capita")
+    ax[1].set(title="Gap: actual − counterfactual", ylabel=unit)
     ax[0].legend(fontsize=8, ncol=2)
     r = res.iloc[::-1]
     y = np.arange(len(r))
     ax[2].errorbar(r.att, y, xerr=[r.att - r.ci_lo, r.ci_hi - r.att], fmt="none", ecolor="grey", capsize=3)
     ax[2].scatter(r.att, y, c=[COLORS[m] for m in r.index], s=60, zorder=3)
-    lit = {"SDiD": -15.6, "SC": -19.6, "DiD": -27.3}                # Arkhangelsky et al. (2021), Table 1
     for m, v in lit.items():
         ax[2].scatter(v, list(r.index).index(m), marker="x", c="k", s=50, zorder=4)
     ax[2].axvline(0, color="k", lw=.8)
     ax[2].set_yticks(y, r.index)
-    ax[2].set(title="ATT 1989–2000, 95% placebo CI\n(x = Arkhangelsky et al. 2021)", xlabel="Packs per capita")
+    ax[2].set(title=f"ATT {pre + 1}" + (f"–{t[-1]:.0f}" if t[-1] > pre + 1 else "") + ", 95% placebo CI" + ("\n(x = Arkhangelsky et al. 2021)" if lit else ""), xlabel=unit)
     ax[2].grid(alpha=.3, axis="x")
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     return fig
 
 
-if __name__ == "__main__":
-    Y = load()
-    hp = tune(Y)
-    hp_log = tune(np.log(Y))
+def report(Y, name, treated, pre, fake_pre, intime_pre, label, unit, lit={}):
+    """Tune, estimate (levels and logs), print, write {name}_results.csv and figures/{name}.png."""
+    hp, hp_log = tune(Y, fake_pre, pre), tune(np.log(Y), fake_pre, pre)
     print("Tuned (levels):", {k: round(v, 4) for k, v in hp.items()})
     print("Tuned (logs):  ", {k: round(v, 6) for k, v in hp_log.items()})
-    res = analyse(Y, hp)
-    conv = conventional_se(Y)
-    res["se_conventional"] = pd.Series(conv)
-    res_log = analyse(Y, hp_log, log=True)
+    kw = dict(treated=treated, pre=pre, intime_pre=intime_pre)
+    res = analyse(Y, hp, **kw)
+    res["se_conventional"] = pd.Series(conventional_se(Y, treated, pre))
+    res_log = analyse(Y, hp_log, log=True, **kw)
     res["att_pct"], res["ci_pct_lo"], res["ci_pct_hi"] = res_log.att, res_log.ci_lo, res_log.ci_hi
     pd.set_option("display.width", 200)
     print(res.round(2))
-    res.round(3).to_csv("prop99_results.csv")
-    plot(Y, hp, res)
+    res.round(3).to_csv(f"{name}_results.csv")
+    plot(Y, hp, res, f"figures/{name}.png", treated, pre, label, unit, lit)
+    return res
+
+
+if __name__ == "__main__":
+    report(load(), "prop99", TREATED, PRE, 1982, 1980, "California", "Packs per capita",
+           lit={"SDiD": -15.6, "SC": -19.6, "DiD": -27.3})          # Arkhangelsky et al. (2021), Table 1
