@@ -13,17 +13,14 @@ warnings.filterwarnings("ignore", message="SC: pilot")
 ROOT = Path(__file__).parent
 COLORS = dict(zip(METHODS, ['#e34948', '#6250d6', '#008300', '#1baf7a', '#eda100', '#2a78d6', '#eb6834', '#123c75']))
 
-
 def fit(Y, unit, pre, hp, end=None):
     return fit_counterfactuals(Y, pre, unit, None if end is None else end - pre, log=False, ftol=1e-12, **hp)
 
-
 def att(Y, unit, pre, hp, end=None):
-    """{method: (ATT, pre RMSPE, post RMSPE)}."""
+    """{method: (ATT, pre RMSE, post RMSE)}; RMSE of the gap, called RMSPE in Abadie et al. (2010)."""
     t, yp, cfs, _ = fit(Y, unit, pre, hp, end)
     g = {m: yp - cfs[m] for m in METHODS}
     return {m: (g[m][t > pre].mean(), np.sqrt((g[m][t <= pre] ** 2).mean()), np.sqrt((g[m][t > pre] ** 2).mean())) for m in METHODS}
-
 
 def tune(Y, fake_pre, end):
     """Penalties and Ridge-λ half-life with the lowest squared ATT over all units, fake start after fake_pre, data up to end."""
@@ -62,7 +59,7 @@ def conventional_se(Y, treated, pre):
 
 
 def analyse(Y, hp, treated, pre, intime_pre, log=False):
-    """ATT, placebo SE and CI, permutation p-values, pre RMSPE and in-time placebo per method (logs: in %)."""
+    """ATT, placebo SE and CI, permutation p-values, pre RMSE and in-time placebo per method (logs: in %)."""
     Y = np.log(Y) if log else Y
     tr = att(Y, treated, pre, hp)
     pl = [att(Y.drop(index=treated), u, pre, hp) for u in Y.index if u != treated]
@@ -71,14 +68,14 @@ def analyse(Y, hp, treated, pre, intime_pre, log=False):
     s = 100 if log else 1
     rows = {}
     for m in METHODS:
-        a, pre_rmspe, post_rmspe = tr[m]
+        a, pre_rmse, post_rmse = tr[m]
         pe = np.array([p[m][0] for p in pl])
         se = pe.std(ddof=1)
         ratio = np.array([p[m][2] / max(p[m][1], 1e-12) for p in pl])
         rows[m] = dict(att=f(a), se_placebo=s * se, ci_lo=f(a - 1.96 * se), ci_hi=f(a + 1.96 * se),
                        p_perm=(1 + (np.abs(pe) >= abs(a)).sum()) / (len(pe) + 1),
-                       p_rmspe=(1 + (ratio >= post_rmspe / pre_rmspe).sum()) / (len(pe) + 1) if pre_rmspe > 1e-8 else np.nan,
-                       pre_rmspe=s * pre_rmspe, intime=f(it[m][0]), placebo_bias=s * pe.mean())
+                       p_rmse=(1 + (ratio >= post_rmse / pre_rmse).sum()) / (len(pe) + 1) if pre_rmse > 1e-8 else np.nan,
+                       pre_rmse=s * pre_rmse, intime=f(it[m][0]), placebo_bias=s * pe.mean())
     return pd.DataFrame(rows).T.rename_axis("method")
 
 
