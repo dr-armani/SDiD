@@ -3,15 +3,11 @@ Using causal inference and counterfactual analysis for performance evaluation: o
 
 | Path | What it is |
 |---|---|
-| `prop99.py` | Prop 99: loads the panel and runs the eight methods; writes `results/prop99.csv` and `figures/prop99.png` |
-| `bonds.py` | Bonds' 2001 home runs with the eight methods; writes `results/bonds.csv` and `figures/bonds.png` |
-| `compare.py` | Puts the two result tables side by side; writes `results/comparison.csv` (see "Comparing the two cases") |
-| `analysis.py` | Shared by both: calls `fit_counterfactuals()` from evals, tunes the penalties, runs the placebo inference, and makes the table and figure (`report()`) |
+| `prop99.py`, `bonds.py` | The two case studies: each loads its panel and calls `report()` |
+| `analysis.py` | Shared by both: calls `fit_counterfactuals()` from evals, tunes the penalties, runs the placebo inference, and writes each case's rows of `results.csv` and its figure in `figures/` |
+| `results.csv` | Both cases, one row per case and method (levels; `att_pct` and `ci_pct_*` from logs; `t` and `intime_se` are scale-free, for comparing the cases) |
 | `evals/` | [evals](https://github.com/dr-armani/evals) as a git submodule; `evals/methods.py` holds the eight estimators (ITS, DiD, SC, SDiD, OLS, Ridge, Lasso, Ridge-λ) |
-| `baseball.py` | Short stand-alone SDiD example: Bonds' 2001 home runs against a counterfactual from peer players, with a bonus paid per home run above it |
 | `simulation.py` | Helpers to test estimators on data with a known effect: simulate a unit-by-week panel, add effects as a step or a gradual ramp, and draw placebo pilots on any panel, at random or by fastest pre-period growth. Run `python simulation.py` for a short demo |
-| `notebooks/` | `baseball.ipynb` (the SDiD example) and `synthetic_control_prop99.ipynb` (step-by-step synthetic control for Prop 99; figures `figures/scm_*.png`) |
-| `results/`, `figures/` | Output tables and figures |
 
 Clone with the submodule: `git clone --recurse-submodules https://github.com/dr-armani/SDiD` (or `git submodule update --init` in an existing clone). The data are downloaded on each run.
 
@@ -42,7 +38,7 @@ A comparison of the eight methods on Walmart store sales is in [evals](https://g
 | Ridge-λ | +32.3 | 8.8 | [15.1, 49.5] | 0.02 | 0.02 | — | 2.8 | +12.6 | +72 |
 
 **Findings**
-- All methods find +28 to +36 home runs above a counterfactual of 37–45. SDiD's +35.8 matches `baseball.py`. Every CI excludes 0 and every perm. p is 1/60 or 2/60 (the minimum is 1/60); the one larger placebo is Luis Gonzalez (31 → 57 HR in 2001).
+- All methods find +28 to +36 home runs above a counterfactual of 37–45. Every CI excludes 0 and every perm. p is 1/60 or 2/60 (the minimum is 1/60); the one larger placebo is Luis Gonzalez (31 → 57 HR in 2001).
 - Every method fails the in-time placebo (+11 to +20): Bonds' rise began in 2000 (49 HR). Part of it is in the pre-period baseline, so a 2001 start likely understates his lift.
 - SC fits worst among the weighting methods (pre RMSPE 4.9, RMSPE-ratio p 0.35): Bonds sits near the top of the peer distribution, where no convex mix of peers matches him. SDiD's intercept fixes the level (RMSPE 1.8).
 - With only 4–6 pre seasons, the tuned Lasso drops every peer, so its counterfactual is Bonds' own pre mean (flat line).
@@ -52,8 +48,6 @@ A comparison of the eight methods on Walmart store sales is in [evals](https://g
 ## California Proposition 99
 
 In November 1988 California raised the cigarette tax by 25 cents a pack and funded anti-smoking campaigns. The panel is the Abadie-Diamond-Hainmueller cigarette sales data (packs per capita, 39 states, 1970–2000; from the [synthdid](https://github.com/synth-inference/synthdid) repo). Treatment starts in 1989; ATT = mean gap over 1989–2000.
-
-### Eight methods compared
 
 `python prop99.py` downloads the panel and runs the eight methods. Tuning: fake start in 1983 (levels: α = 10, 1.82, half-life 0.5 years); in-time placebo: fake start in 1981.
 
@@ -79,14 +73,9 @@ Check against Arkhangelsky et al. (2021, Table 1): SDiD −15.6 (−15.6 here), 
 - ITS has the tightest placebo SE (7.6) but the placebo ATTs average −18.5: most states fell faster than their 1970–88 trend, so its estimate is mostly a common post-1988 decline (perm. p 0.23).
 - Conventional SEs badly understate uncertainty with one treated unit: DiD's clustered SE is 2.8 against a placebo SE of 17.5.
 
-### Synthetic control notebook
-
-`notebooks/synthetic_control_prop99.ipynb` walks through the synthetic control method alone. "Synthetic California" is a weighted average of mostly Utah, Nevada and Delaware, matched on pre-1989 smoking. Prop 99 cut consumption by about 19 packs per person per year over 1989–2000 (about 24% below the counterfactual); the gap reached 27.5 packs by 2000, 231 packs per person in total. In the placebo test (each of the 38 donor states as the treated unit), only 1 state has a larger gap than California: pseudo p ≈ 0.05.
-
-
 ## Comparing the two cases
 
-`python compare.py` puts both result tables side by side in `results/comparison.csv`. The outcomes differ (packs vs home runs), so the comparison uses scale-free measures: t = ATT / placebo SE, and the in-time placebo in placebo SEs.
+`results.csv` holds both cases. The outcomes differ (packs vs home runs), so the comparison uses scale-free measures: t = ATT / placebo SE, and the in-time placebo in placebo SEs.
 
 | Method | ATT: Prop 99 (packs) | ATT: Bonds (HR) | t: Prop 99 | t: Bonds | Perm. p: Prop 99 | Perm. p: Bonds | Placebo SE rank: Prop 99 | Placebo SE rank: Bonds | \|In-time\| / SE: Prop 99 | \|In-time\| / SE: Bonds |
 |---|---|---|---|---|---|---|---|---|---|---|

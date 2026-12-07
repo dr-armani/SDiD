@@ -113,11 +113,16 @@ def plot(Y, hp, res, path, treated, pre, unit, lit):
 
 def report(Y, name, treated, pre, fake_pre, intime_pre, unit, lit={}):
     """Y: units x periods. pre: last untreated period. fake_pre: fake start for tuning; intime_pre: for the in-time
-    placebo (both use data up to pre). Writes results/{name}.csv and figures/{name}.png."""
+    placebo (both use data up to pre). Writes this case's rows of results.csv and figures/{name}.png."""
     hp, hp_log = tune(Y, fake_pre, pre), tune(np.log(Y), fake_pre, pre)
     res = analyse(Y, hp, treated, pre, intime_pre)
     res["se_conventional"] = pd.Series(conventional_se(Y, treated, pre))
     res[["att_pct", "ci_pct_lo", "ci_pct_hi"]] = analyse(Y, hp_log, treated, pre, intime_pre, log=True)[["att", "ci_lo", "ci_hi"]]
+    res["t"], res["intime_se"] = res.att / res.se_placebo, (res.intime / res.se_placebo).abs()   # scale-free, to compare cases
     print(hp, res.round(2), sep="\n")
-    res.round(3).to_csv(ROOT / "results" / f"{name}.csv")
+    out, tab = ROOT / "results.csv", pd.concat({name: res}, names=["case"]).round(3)
+    if out.exists():
+        old = pd.read_csv(out, index_col=[0, 1])
+        tab = pd.concat([old.drop(index=name, level=0, errors="ignore"), tab])
+    tab.to_csv(out)
     plot(Y, hp, res, ROOT / "figures" / f"{name}.png", treated, pre, unit, lit)

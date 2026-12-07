@@ -4,5 +4,3 @@ scipy
 matplotlib
 statsmodels
 scikit-learn
-# To open the notebooks
-jupyter
