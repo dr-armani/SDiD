@@ -7,7 +7,7 @@ One treated unit against a counterfactual built from its peers, estimated by the
 | `prop99.py` | Abadie-Diamond-Hainmueller cigarette sales, packs per capita, 39 states | California (Prop 99), 1989 | 1970–1988 / 1989–2000 |
 | `simulation.py` | Simulated sales, log-linear factor model, 23 regions × 54 weeks | R01, +10% from week 41 (known truth) | weeks 1–40 / 41–54 |
 
-Each script loads its panel and calls `report()` in `analysis.py`, which calls `fit_counterfactuals()` from `evals/methods.py` (a git submodule), tunes the penalties, runs the inference, prints the table and saves `figures/<script>.png`.
+Each script loads its panel and calls `report()` in `analysis.py`, which calls `fit_counterfactuals()` from `evals/methods.py` (a git submodule), runs the inference, prints the table and saves `figures/<script>.png`.
 
 ```bash
 git clone --recurse-submodules https://github.com/dr-armani/SDiD && cd SDiD
@@ -19,7 +19,7 @@ python bonds.py; python prop99.py; python simulation.py
 - **Placebo SE**: sd of the ATTs with each control as the treated unit (Arkhangelsky et al. 2021, Alg. 4); 95% CI = ATT ± 1.96 SE. **t** = ATT / placebo SE.
 - **Perm. p**: share of all units with |ATT| ≥ the treated unit's (floor: 1/60, 1/39, 1/23).
 - **In-time placebo**: a fake start before the real one, pre-period data only (truth 0), shown as |in-time ATT| / placebo SE.
-- Ridge α, Lasso α and the Ridge-λ half-life are tuned on pre-period data only (each unit as pseudo-treated with a fake start). With fewer pre periods than controls, OLS is the minimum-norm fit.
+- Ridge α, Lasso α and the Ridge-λ half-life are fixed in each script at the values that were optimal in a pre-period placebo (each unit pseudo-treated with a fake start, no post-period data). With fewer pre periods than controls, OLS is the minimum-norm fit.
 
 ## Results
 

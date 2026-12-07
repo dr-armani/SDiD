@@ -15,5 +15,6 @@ logy = (np.log(10) + u(0, .18) + u(.0012, .0007) * t + ar1(.65, .018) + u(.8, .3
 Y = pd.DataFrame(np.exp(logy), index=[f"R{i:02d}" for i in range(1, N + 1)], columns=t + 1)
 truth = 0.1 * Y.loc["R01", 41:].mean()
 Y.loc["R01", 41:] *= 1.1
-report(Y, "simulation", treated="R01", pre=40, fake_pre=30, intime_pre=32, unit="Sales",
+# hp: (ridge α, lasso α, Ridge-λ half-life) for levels and logs, optimal in a pre-period placebo with fake start week 31
+report(Y, "simulation", treated="R01", pre=40, intime_pre=32, hp=((10, 0.01708, 1), (10, 0.001702, 1)), unit="Sales",
        ref=("truth", dict.fromkeys(METHODS, truth)))

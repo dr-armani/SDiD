@@ -6,7 +6,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import statsmodels.api as sm
 from sklearn.exceptions import ConvergenceWarning
-from evals.methods import METHODS, fit_counterfactuals, penalized_coefs
+from evals.methods import METHODS, fit_counterfactuals
 
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
 warnings.filterwarnings("ignore", message="SC: pilot")
@@ -19,30 +19,6 @@ def att(Y, unit, pre, hp, end=None):
     t, yp, cfs = Y.columns, Y.loc[unit].to_numpy(), fit_counterfactuals(Y, pre, unit, log=False, ftol=1e-12, **hp)[0] 
     g = {m: yp - cfs[m] for m in METHODS} 
     return {m: (g[m][t > pre].mean(), np.sqrt((g[m][t <= pre] ** 2).mean()), np.sqrt((g[m][t > pre] ** 2).mean())) for m in METHODS} 
-
-def tune(Y, fake_pre, end):
-    """Penalties and Ridge-λ half-life with the lowest squared ATT over all units, fake start after fake_pre, data up to end."""
-    Y = Y.loc[:, :end]
-    t = Y.columns.to_numpy(float)
-    pre = t <= fake_pre
-    grid = dict(ridge_alpha=np.logspace(-2, 3, 21), lasso_alpha=Y.to_numpy().std() * np.logspace(-4, 0, 17),
-                half_life=[0.5, 1, 2, 3, 4, 6, 8, 12, 1e9])
-    err = {k: np.zeros(len(v)) for k, v in grid.items()}
-    for u in Y.index:
-        Yc, yp = Y.drop(index=u).to_numpy(), Y.loc[u].to_numpy()
-        for j, k in enumerate(["ridge_alpha", "lasso_alpha"]):
-            for i, a in enumerate(grid[k]):
-                a0, B = penalized_coefs(Yc[:, pre].T, yp[pre], a, a)
-                err[k][i] += (yp[~pre] - a0[j] - B[j] @ Yc[:, ~pre]).mean() ** 2
-    hp = {k: grid[k][err[k].argmin()] for k in ["ridge_alpha", "lasso_alpha"]}
-    for u in Y.index:
-        Yc, yp = Y.drop(index=u).to_numpy(), Y.loc[u].to_numpy()
-        g = yp - penalized_coefs(Yc[:, pre].T, yp[pre], hp["ridge_alpha"], hp["lasso_alpha"])[1][0] @ Yc
-        for i, h in enumerate(grid["half_life"]):
-            w = 0.5 ** ((fake_pre - t[pre]) / h)
-            err["half_life"][i] += (g[~pre].mean() - w @ g[pre] / w.sum()) ** 2
-    return {**hp, "half_life": grid["half_life"][err["half_life"].argmin()]}
-
 
 def conventional_se(Y, treated, pre):
     """ITS: Newey-West (3 lags). DiD: TWFE clustered by unit."""
@@ -106,13 +82,14 @@ def plot(Y, hp, res, path, treated, pre, unit, ref):
     fig.savefig(path, dpi=150)
 
 
-def report(Y, name, treated, pre, fake_pre, intime_pre, unit, ref=("", {})):
-    """Y: units x periods. pre: last untreated period. fake_pre: fake start for tuning; intime_pre: for the in-time
-    placebo (both use data up to pre). ref: (label, {method: value}) marked with x. Prints the table, saves figures/{name}.png."""
-    hp, hp_log = tune(Y, fake_pre, pre), tune(np.log(Y), fake_pre, pre)
+def report(Y, name, treated, pre, intime_pre, unit, hp, ref=("", {})):
+    """Y: units x periods. pre: last untreated period. intime_pre: fake start for the in-time placebo (data up to pre).
+    hp: (ridge α, lasso α, Ridge-λ half-life) for levels and for logs. ref: (label, {method: value}) marked with x.
+    Prints the table, saves figures/{name}.png."""
+    hp, hp_log = (dict(zip(["ridge_alpha", "lasso_alpha", "half_life"], h)) for h in hp)
     res = analyse(Y, hp, treated, pre, intime_pre)
     res["se_conventional"] = pd.Series(conventional_se(Y, treated, pre))
     res[["att_pct", "ci_pct_lo", "ci_pct_hi"]] = analyse(Y, hp_log, treated, pre, intime_pre, log=True)[["att", "ci_lo", "ci_hi"]]
     res["t"], res["intime_se"] = res.att / res.se_placebo, (res.intime / res.se_placebo).abs()   # scale-free, to compare cases
-    print(hp, res.round(2).to_string(), sep="\n")
+    print(res.round(2).to_string())
     plot(Y, hp, res, ROOT / "figures" / f"{name}.png", treated, pre, unit, ref)
