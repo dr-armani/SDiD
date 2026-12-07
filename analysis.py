@@ -82,7 +82,7 @@ def analyse(Y, hp, treated, pre, intime_pre, log=False):
     return pd.DataFrame(rows).T.rename_axis("method")
 
 
-def plot(Y, hp, res, path, treated, pre, unit, lit):
+def plot(Y, hp, res, path, treated, pre, unit, ref):
     t, yp, cfs, _ = fit(Y, treated, pre, hp)
     fig, ax = plt.subplots(1, 3, figsize=(17, 5.2), gridspec_kw=dict(width_ratios=[1.2, 1.2, 1]))
     ax[0].plot(t, yp, "k", lw=2.5, label=f"{treated} (actual)")
@@ -100,29 +100,24 @@ def plot(Y, hp, res, path, treated, pre, unit, lit):
     y = np.arange(len(r))
     ax[2].errorbar(r.att, y, xerr=[r.att - r.ci_lo, r.ci_hi - r.att], fmt="none", ecolor="grey", capsize=3)
     ax[2].scatter(r.att, y, c=[COLORS[m] for m in r.index], s=60, zorder=3)
-    for m, v in lit.items():
+    for m, v in ref[1].items():
         ax[2].scatter(v, list(r.index).index(m), marker="x", c="k", s=50, zorder=4)
     ax[2].axvline(0, color="k", lw=.8)
     ax[2].set_yticks(y, r.index)
     ax[2].set(title=f"ATT {pre + 1}" + (f"–{t[-1]:.0f}" if t[-1] > pre + 1 else "") + ", 95% placebo CI"
-              + ("\n(x = Arkhangelsky et al. 2021)" if lit else ""), xlabel=unit)
+              + (f"\n(x = {ref[0]})" if ref[1] else ""), xlabel=unit)
     ax[2].grid(alpha=.3, axis="x")
     fig.tight_layout()
     fig.savefig(path, dpi=150)
 
 
-def report(Y, name, treated, pre, fake_pre, intime_pre, unit, lit={}):
+def report(Y, name, treated, pre, fake_pre, intime_pre, unit, ref=("", {})):
     """Y: units x periods. pre: last untreated period. fake_pre: fake start for tuning; intime_pre: for the in-time
-    placebo (both use data up to pre). Writes this case's rows of results.csv and figures/{name}.png."""
+    placebo (both use data up to pre). ref: (label, {method: value}) marked with x. Prints the table, saves figures/{name}.png."""
     hp, hp_log = tune(Y, fake_pre, pre), tune(np.log(Y), fake_pre, pre)
     res = analyse(Y, hp, treated, pre, intime_pre)
     res["se_conventional"] = pd.Series(conventional_se(Y, treated, pre))
     res[["att_pct", "ci_pct_lo", "ci_pct_hi"]] = analyse(Y, hp_log, treated, pre, intime_pre, log=True)[["att", "ci_lo", "ci_hi"]]
     res["t"], res["intime_se"] = res.att / res.se_placebo, (res.intime / res.se_placebo).abs()   # scale-free, to compare cases
-    print(hp, res.round(2), sep="\n")
-    out, tab = ROOT / "results.csv", pd.concat({name: res}, names=["case"]).round(3)
-    if out.exists():
-        old = pd.read_csv(out, index_col=[0, 1])
-        tab = pd.concat([old.drop(index=name, level=0, errors="ignore"), tab])
-    tab.to_csv(out)
-    plot(Y, hp, res, ROOT / "figures" / f"{name}.png", treated, pre, unit, lit)
+    print(hp, res.round(2).to_string(), sep="\n")
+    plot(Y, hp, res, ROOT / "figures" / f"{name}.png", treated, pre, unit, ref)
