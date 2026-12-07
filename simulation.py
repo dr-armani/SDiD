@@ -146,7 +146,7 @@ def placebo_draw(untreated, rng, effect, n_treat=1, T_post=6, min_pre=24, rule="
     return inject_effects(window, {u: effect for u in treated}, start, ramp)
 
 
-if __name__ == "__main__":                                        # quick demo: python Simulation.py
+if __name__ == "__main__":                                        # quick demo: python simulation.py
     rng = np.random.default_rng(0)
     panel = simulate_untreated(seed=0)
     print(f"Simulated panel: {panel.shape[0]} units x {panel.shape[1]} weeks")
