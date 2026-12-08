@@ -4,7 +4,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import statsmodels.api as sm
 from sklearn.exceptions import ConvergenceWarning
 from evals.methods import METHODS, fit_counterfactuals
 
@@ -19,18 +18,6 @@ def att(Y, unit, pre, hp, end=None):
     t, yp, cfs = Y.columns, Y.loc[unit].to_numpy(), fit_counterfactuals(Y, pre, unit, log=False, ftol=1e-12, **hp)[0] 
     g = {m: yp - cfs[m] for m in METHODS} 
     return {m: (g[m][t > pre].mean(), np.sqrt((g[m][t <= pre] ** 2).mean()), np.sqrt((g[m][t > pre] ** 2).mean())) for m in METHODS} 
-
-def conventional_se(Y, treated, pre):
-    """ITS: Newey-West (3 lags). DiD: TWFE clustered by unit."""
-    t = Y.columns.to_numpy(float)
-    its = sm.OLS(Y.loc[treated].to_numpy(), sm.add_constant(np.column_stack([t, t > pre]).astype(float))
-                 ).fit(cov_type="HAC", cov_kwds={"maxlags": 3})
-    d = Y.stack().reset_index().set_axis(["unit", "time", "y"], axis=1)
-    X = pd.concat([((d.unit == treated) & (d.time > pre)).rename("D"),
-                   pd.get_dummies(d[["unit", "time"]].astype(str), drop_first=True)], axis=1).astype(float)
-    did = sm.OLS(d.y, sm.add_constant(X)).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(d.unit)[0]})
-    return {"ITS": its.bse[2], "DiD": did.bse["D"]}
-
 
 def analyse(Y, hp, treated, pre, intime_pre, log=False):
     """ATT, placebo SE and CI, permutation p-values, pre RMSE and in-time placebo per method (logs: in %)."""
@@ -88,7 +75,6 @@ def report(Y, name, treated, pre, intime_pre, unit, hp, ref=("", {})):
     Prints the table, saves figures/{name}.png."""
     hp, hp_log = (dict(zip(["ridge_alpha", "lasso_alpha", "half_life"], h)) for h in hp)
     res = analyse(Y, hp, treated, pre, intime_pre)
-    res["se_conventional"] = pd.Series(conventional_se(Y, treated, pre))
     res[["att_pct", "ci_pct_lo", "ci_pct_hi"]] = analyse(Y, hp_log, treated, pre, intime_pre, log=True)[["att", "ci_lo", "ci_hi"]]
     res["t"], res["intime_se"] = res.att / res.se_placebo, (res.intime / res.se_placebo).abs()   # scale-free, to compare cases
     print(res.round(2).to_string())
