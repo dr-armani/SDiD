@@ -36,7 +36,8 @@ def analyse(Y, hp, treated, pre, intime_pre, log=False):
         rows[m] = dict(att=f(a), se_placebo=s * se, ci_lo=f(a - 1.96 * se), ci_hi=f(a + 1.96 * se),  # ATT and 95% CI (asymmetric in %)
                        p_perm=(1 + (np.abs(pe) >= abs(a)).sum()) / (len(pe) + 1),                    # share of units with |ATT| ≥ treated's
                        p_rmse=(1 + (ratio >= post_rmse / pre_rmse).sum()) / (len(pe) + 1) if pre_rmse > 1e-8 else np.nan,  # same with RMSE ratios; NaN if the pre fit is exact
-                       pre_rmse=s * pre_rmse, intime=f(it[m][0]), placebo_bias=s * pe.mean())       # pre fit, in-time ATT, mean placebo ATT
+                       pre_rmse=s * pre_rmse, intime=f(it[m][0]), placebo_bias=s * pe.mean(),     # pre fit, in-time ATT, mean placebo ATT
+                       placebo_rmse=s * np.sqrt((pe ** 2).mean()))     # out-of-sample error: placebo truth is 0, = √(SE² + bias²)
     return pd.DataFrame(rows).T.rename_axis("method")                    # one row per method
 
 

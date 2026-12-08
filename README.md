@@ -18,6 +18,7 @@ python bonds.py; python prop99.py; python simulation.py
 **Inference, the same for every panel and method**
 - **Placebo SE**: sd of the ATTs with each control as the treated unit (Arkhangelsky et al. 2021, Alg. 4); 95% CI = ATT ± 1.96 SE. **t** = ATT / placebo SE.
 - **Perm. p**: share of all units with |ATT| ≥ the treated unit's (floor: 1/60, 1/39, 1/23).
+- **Placebo RMSE**: root mean square of the placebo ATTs (truth 0) = √(SE² + bias²), the out-of-sample error. Pre RMSE is the in-sample fit (RMSPE in Abadie et al. 2010).
 - **In-time placebo**: a fake start before the real one, pre-period data only (truth 0), shown as |in-time ATT| / placebo SE.
 - Ridge α, Lasso α and the Ridge-λ half-life are fixed in each script at the values that were optimal in a pre-period placebo (each unit pseudo-treated with a fake start, no post-period data). With fewer pre periods than controls, OLS is the minimum-norm fit.
 
@@ -52,6 +53,21 @@ python bonds.py; python prop99.py; python simulation.py
 | Ridge | 3.8 / 0.02 / 1.35 | −1.5 / 0.18 / 0.99 | 5.4 / 0.04 / 1.04 |
 | Lasso | 3.5 / 0.03 / 1.22 | −1.7 / 0.13 / 1.23 | 5.3 / 0.04 / 0.80 |
 | Ridge-λ | 3.7 / 0.02 / 1.43 | −1.4 / 0.18 / 0.89 | 5.4 / 0.04 / 0.82 |
+
+**Performance**: pre RMSE / placebo RMSE (in each panel's units)
+
+| Method | Bonds | Prop 99 | Simulation |
+|---|---|---|---|
+| ITS | 4.74 / 9.46 | 6.08 / 19.93 | 0.33 / 0.73 |
+| DiD | 5.46 / 9.76 | 7.16 / 17.29 | 0.46 / 0.27 |
+| SC | 4.86 / 9.87 | 1.66 / 10.64 | 0.32 / 0.38 |
+| SDiD | 1.82 / 8.83 | 1.80 / 9.38 | 0.34 / 0.35 |
+| OLS | 0.00 / 9.32 | 0.00 / 14.57 | 0.18 / 0.43 |
+| Ridge | 2.40 / 8.95 | 1.08 / 12.88 | 0.23 / 0.29 |
+| Lasso | 5.40 / 9.61 | 2.41 / 15.99 | 0.23 / 0.30 |
+| Ridge-λ | 2.79 / 8.78 | 1.79 / 12.92 | 0.23 / 0.29 |
+
+A good pre fit does not guarantee a small placebo error: OLS interpolates the pre period (0.00) yet has the second-worst placebo RMSE in the simulation and the third-worst in Prop 99. SDiD has the lowest in Prop 99 and is within 1% of the best in Bonds.
 
 **Findings**
 - **Bonds**: every method finds +28 to +36 HR and every CI excludes 0. But every method also fails the in-time placebo, because his rise began in 2000 (49 HR), so 2001 likely understates his lift. SC fits worst: Bonds is at the top of his peers, where no convex mix of them matches him.
