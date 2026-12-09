@@ -10,7 +10,7 @@ One treated unit against a counterfactual built from its peers, estimated by the
 Each script loads its panel and calls `report()` in `analysis.py`, which calls `fit_counterfactuals()` from `evals/methods.py` (a git submodule), runs the inference, prints the table and saves `figures/<script>.png`.
 
 ```bash
-git clone --recurse-submodules https://github.com/dr-armani/SDiD && cd SDiD
+git clone --recurse-submodules https://github.com/dr-armani/quasi-experimentation && cd quasi-experimentation
 pip install -r requirements.txt
 python bonds.py; python prop99.py; python simulation.py
 ```
