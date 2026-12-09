@@ -1,5 +1,5 @@
 # Performance Evaluation as Causal Inference Analysis
-One treated unit against a counterfactual built from its peers, estimated by the eight methods of [evals](https://github.com/dr-armani/evals) (ITS, DiD, SC, SDiD, OLS, Ridge, Lasso, Ridge-λ) on three panels:
+One treated unit against a counterfactual built from its peers, estimated by the eight methods of [evals](https://github.com/dr-armani/evals) (ITS, DiD, SC, SDiD, OLS, Lasso, Ridge, Ridge-λ) on three panels:
 
 | Script | Panel | Treated | Pre / post |
 |---|---|---|---|
